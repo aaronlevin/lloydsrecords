@@ -1,5 +1,14 @@
 {% extends "base.html" %}
+{% block css %}
+{{ super() }}
+<link rel="preconnect" href="https://cdn5.editmysite.com" crossorigin>
+<link rel="stylesheet" href="/shop.css">
+<script defer src="/shop.js"></script>
+{% endblock css %}
 
 {% block content %}
-<center>🙏 coming soon! 🙏</center>
+<div id="shop">
+  <p>Loading…</p>
+  <noscript><p><a href="https://lloydsrecords.square.site/s/shop">See what's for sale at our Square store</a></p></noscript>
+</div>
 {% endblock content %}
