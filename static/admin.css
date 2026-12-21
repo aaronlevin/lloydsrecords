@@ -1,14 +1,14 @@
-/* Consignor admin. Black on white like the rest of the site; dark mode is the theme's invert. */
-#admin h2 {
+/* Shared by the consignor and label pages. Black on white like the rest of the site; dark mode is the theme's invert. */
+.tool h2 {
   margin: 1rem 0;
 }
-#admin h3 {
+.tool h3 {
   margin: 2.5rem 0 0.5rem;
 }
-#admin .quiet {
+.tool .quiet {
   color: #666;
 }
-#admin a {
+.tool a {
   color: inherit;
 }
 
@@ -29,9 +29,9 @@
 }
 
 /* controls: 16px text stops iPhones zooming in, 44px is a comfortable tap */
-#admin button,
-#admin input,
-#admin select {
+.tool button,
+.tool input,
+.tool select {
   box-sizing: border-box;
   min-height: 44px;
   padding: 0 0.75rem;
@@ -41,19 +41,19 @@
   color: black;
   font: inherit;
 }
-#admin button {
+.tool button {
   cursor: pointer;
 }
-#admin button[aria-pressed="true"] {
+.tool button[aria-pressed="true"] {
   background: black;
   color: white;
 }
-#admin button:disabled {
+.tool button:disabled {
   border-color: #ccc;
   color: #767676;
   cursor: default;
 }
-#admin :focus-visible {
+.tool :focus-visible {
   outline: 3px solid #888;
   outline-offset: 2px;
 }
@@ -134,10 +134,10 @@ a.row:hover .row-main {
   font-weight: bold;
 }
 
-#admin details {
+.tool details {
   margin-top: 2.5rem;
 }
-#admin summary {
+.tool summary {
   padding: 0.6rem 0;
   cursor: pointer;
 }

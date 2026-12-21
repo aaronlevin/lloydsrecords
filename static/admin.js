@@ -313,51 +313,14 @@ const cache = {
   }
 };
 
-/**
- * The Google sign-in lasts an hour. Keep it for this browser tab, and take it out of the
- * address bar so it isn't bookmarked or shared, and so the address can say who is open.
- */
-const session = {
-  load() {
-    const params = new URLSearchParams(window.location.hash.substring(1));
-    if(params.has("access_token")) {
-      const expires = Date.now() + Number(params.get("expires_in") || 3600) * 1000;
-      sessionStorage.setItem("admin-token", JSON.stringify({ token: params.get("access_token"), expires }));
-      const returnTo = sessionStorage.getItem("admin-return") || "";
-      history.replaceState(null, "", window.location.pathname + returnTo);
-    }
-    const saved = JSON.parse(sessionStorage.getItem("admin-token") || "null");
-    return saved !== null && saved.expires > Date.now() ? saved.token : null;
-  },
-  signIn() {
-    sessionStorage.setItem("admin-return", window.location.hash);
-    window.location.href = utils.oauthURI(utils.clientId, "admin");
-  },
-  clear() {
-    sessionStorage.removeItem("admin-token");
-  }
-};
+const session = utils.session("admin");
 
 /** ---- page ---- **/
 
 const PAGE_SIZE = 100;
+const el = utils.el;
+const button = (text, onClick) => utils.button(text, onClick);
 const KINDS = { card: "Card", cash: "Cash", payout: "Payout" };
-
-function el(tag, className, ...children) {
-  const node = document.createElement(tag);
-  if(className) {
-    node.className = className;
-  }
-  node.append(...children);
-  return node;
-}
-
-function button(text, onClick) {
-  const node = el("button", "", text);
-  node.type = "button";
-  node.addEventListener("click", onClick);
-  return node;
-}
 
 function owedText(account) {
   return account.owed <= -0.005 ? `${formatMoney(-account.owed)} overpaid` : formatMoney(account.owed);

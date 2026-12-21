@@ -4,11 +4,11 @@
 <link rel="shortcut icon" href="/favicon.svg" type="image/svg">
 <link rel="stylesheet" href="{{ get_url(path='style.css', trailing_slash=false) | safe }}">
 <link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
-<link rel="stylesheet" href="/admin.css">
-<script defer src="/util.js"></script>
-<script defer src="/admin.js"></script>
+<link rel="stylesheet" href="{{ get_url(path='admin.css', trailing_slash=false, cachebust=true) | safe }}">
+<script defer src="{{ get_url(path='util.js', trailing_slash=false, cachebust=true) | safe }}"></script>
+<script defer src="{{ get_url(path='admin.js', trailing_slash=false, cachebust=true) | safe }}"></script>
 {% endblock css %}
 
 {% block content %}
-<div id="admin"></div>
+<div id="admin" class="tool"></div>
 {% endblock content %}

@@ -57,28 +57,52 @@ function importUtils() {
       return oAuthUri;
     },
 
-    "getAccessToken": function() {
-      const parsedHash = new URLSearchParams(window.location.hash.substring(1));
-      const accessToken = parsedHash.get("access_token");
-      return accessToken;
+    /**
+     * The Google sign-in, shared by the pages that read spreadsheets. It lasts an hour.
+     * Keep it for this browser tab, and take it out of the address bar so it isn't
+     * bookmarked or shared.
+     * @param {String} page - path of the page to come back to after signing in
+     */
+    "session": function(page) {
+      const returnKey = `${page}-return`;
+      return {
+        // the access token, or null if a sign-in is needed
+        load: () => {
+          const params = new URLSearchParams(window.location.hash.substring(1));
+          if(params.has("access_token")) {
+            const expires = Date.now() + Number(params.get("expires_in") || 3600) * 1000;
+            sessionStorage.setItem("google-token", JSON.stringify({ token: params.get("access_token"), expires }));
+            const returnTo = sessionStorage.getItem(returnKey) || "";
+            history.replaceState(null, "", window.location.pathname + returnTo);
+          }
+          const saved = JSON.parse(sessionStorage.getItem("google-token") || "null");
+          return saved !== null && saved.expires > Date.now() ? saved.token : null;
+        },
+        signIn: () => {
+          sessionStorage.setItem(returnKey, window.location.hash);
+          window.location.href = this.oauthURI(this.clientId, page);
+        },
+        clear: () => sessionStorage.removeItem("google-token")
+      };
     },
 
-    "createOAuthButton": function(clientId, elementId, redirectLocation) {
-      const initiateOAuthDiv = document.getElementById(elementId);
-      const button = document.createElement("button");
-      button.innerText = "Initiate OAuth";
-      button.addEventListener("click", () => {
-        window.location.href = this.oauthURI(clientId, redirectLocation);
-      });
-      initiateOAuthDiv.appendChild(button);
+    "el": function(tag, className, ...children) {
+      const node = document.createElement(tag);
+      if(className) {
+        node.className = className;
+      }
+      node.append(...children);
+      return node;
     },
-    "clientId": "854834269816-846dbhdislm8v1f7t4479kkligliu33g.apps.googleusercontent.com",
 
-    "htmlToNodes": function(html) {
-      const template = document.createElement('template');
-      template.innerHTML = html;
-      return template.content.childNodes.item(0);
-    }
+    "button": function(text, onClick) {
+      const node = this.el("button", "", text);
+      node.type = "button";
+      node.addEventListener("click", onClick);
+      return node;
+    },
+
+    "clientId": "854834269816-846dbhdislm8v1f7t4479kkligliu33g.apps.googleusercontent.com"
   };
 
 }
