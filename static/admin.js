@@ -39,9 +39,27 @@ function timeToFraction(value) {
   return (Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3] || 0)) / 86400;
 }
 
-function formatDateValue(value) {
-  const date = utils.ValueToDate(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toISOString().split('T')[0];
+/**
+ * Convert a date cell to a spreadsheet serial day number. Real dates already
+ * arrive that way; dates typed as text ("2025-01-17") are parsed. 0 = no date.
+ */
+function dateToSerial(value) {
+  if(typeof value === "number") {
+    return value;
+  }
+  const time = Date.parse(String(value ?? "").trim());
+  return Number.isNaN(time) ? 0 : time / 86400000 + 25569;
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+function formatDate(serial) {
+  return serial === 0 ? "No date" : dateFormat.format(new Date((serial - 25569) * 86400000));
+}
+
+const moneyFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+function formatMoney(amount) {
+  // don't show tiny rounding leftovers as "-$0.00"
+  return moneyFormat.format(Math.abs(amount) < 0.005 ? 0 : amount);
 }
 
 /**
@@ -55,19 +73,9 @@ function zipColumns(valueRanges) {
   return Array.from({ length: rowCount }, (_, i) => columns.map((column) => (column[i] || [])[0]));
 }
 
-// sales tab columns, in CardSale constructor order
+// sales tab columns, in CardSale constructor order. The Square export is ~33 columns
+// wide, so only fetch: Date, Time, Qty, Gross Sales, Discounts, Net Sales, Notes
 const SALES_COLUMNS = ["A", "B", "F", "J", "K", "L", "Q"];
-
-function groupByConsignor(items) {
-  return items.reduce((map, obj) => {
-    if(map.has(obj.consignor)) {
-      map.get(obj.consignor).push(obj);
-    } else {
-      map.set(obj.consignor, [obj]);
-    }
-    return map;
-  }, new Map());
-}
 
 class ConsignorRate {
   static amount(sale) {
@@ -90,22 +98,6 @@ class Payout {
     this.amount = parseMoney(amount);
     this.note = note;
   }
-
-  static renderRowHeader(table) {
-    const headerRow = table.insertRow();
-    headerRow.insertCell().textContent = "date";
-    headerRow.insertCell().textContent = "consignor";
-    headerRow.insertCell().textContent = "amount";
-    headerRow.insertCell().textContent = "note";
-  }
-
-  renderRow(table) {
-    const row = table.insertRow();
-    row.insertCell().textContent = formatDateValue(this.date);
-    row.insertCell().textContent = this.consignor;
-    row.insertCell().textContent = this.amount;
-    row.insertCell().textContent = this.note ?? "";
-  }
 }
 
 class CashSale {
@@ -117,30 +109,6 @@ class CashSale {
     this.note = note;
     this.owed = ConsignorRate.amount(this.price);
   }
-
-  static renderRowHeader(table) {
-    const headerRow = table.insertRow();
-    headerRow.insertCell().textContent = "date";
-    headerRow.insertCell().textContent = "consignor";
-    headerRow.insertCell().textContent = "net";
-    headerRow.insertCell().textContent = "owed";
-    headerRow.insertCell().textContent = "note";
-  }
-
-  renderRow(table) {
-    const row = table.insertRow();
-    row.insertCell().textContent = formatDateValue(this.date);
-    row.insertCell().textContent = this.consignor;
-    row.insertCell().textContent = Render.float(this.price);
-    row.insertCell().textContent = Render.float(this.owed);
-    const noteCell = row.insertCell();
-    if(this.note === undefined || this.note === null || this.note === "") {
-      noteCell.textContent = `${this.item ?? ""}`;
-    } else {
-      noteCell.textContent = `${this.item ?? ""} (${this.note})`;
-    }
-  }
-
 }
 
 class CardSale {
@@ -150,7 +118,7 @@ class CardSale {
   constructor(date, time, quantity, gross, discount, net, note) {
     this.date = date;
     this.time = time;
-    this.sortKey = (typeof date === "number" ? date : 0) + timeToFraction(time);
+    this.sortKey = dateToSerial(date) + timeToFraction(time);
     this.quantity = quantity;
     this.gross = parseMoney(gross);
     this.discount = parseMoney(discount);
@@ -166,28 +134,6 @@ class CardSale {
       this.note = String(note ?? "");
     }
   }
-
-  static renderRowHeader(table) {
-    const headerRow = table.insertRow();
-    headerRow.insertCell().textContent = "date";
-    headerRow.insertCell().textContent = "consignor";
-    headerRow.insertCell().textContent = "quantity";
-    headerRow.insertCell().textContent = "discount";
-    headerRow.insertCell().textContent = "net";
-    headerRow.insertCell().textContent = "owed";
-    headerRow.insertCell().textContent = "note";
-  }
-
-  renderRow(table) {
-    const row = table.insertRow();
-    row.insertCell().textContent = formatDateValue(this.date);
-    row.insertCell().textContent = this.consignor;
-    row.insertCell().textContent = this.quantity;
-    row.insertCell().textContent = Render.float(this.discount);
-    row.insertCell().textContent = Render.float(this.net);
-    row.insertCell().textContent = Render.float(this.owed);
-    row.insertCell().textContent = this.note;
-  }
 }
 
 class Consignor {
@@ -198,268 +144,458 @@ class Consignor {
   }
 }
 
-class Render {
+// the shop's own stock is tracked under this id; nobody is owed for it
+const SHOP_ID = "000";
+// where sales without a usable consignor number go
+const UNASSIGNED_ID = "???";
 
-  static float(number) {
-    const rounded = Math.round(number * 100) / 100; // Round to 2 decimal places
-    return Number.isInteger(rounded) ? rounded.toString() : rounded.toFixed(2);
+/** One consignor's running totals and history (also used for the shop and unassigned sales). */
+class Account {
+  constructor(id, name, email) {
+    this.id = id;
+    this.name = name;
+    this.email = email;
+    this.cardSales = 0;
+    this.cashSales = 0;
+    this.cut = 0;
+    this.paid = 0;
+    this.activity = [];
   }
 
-  static error(errorsDiv, color, message) {
-    const p = document.createElement("p");
-    p.style.color = color;
-    p.textContent = message;
-    errorsDiv.appendChild(p);
-  }
+  get sold() { return this.cardSales + this.cashSales; }
+  get owed() { return this.cut - this.paid; }
 
-  /**
-   *  presumes the type of sales has a `renderRow(table)` function
-  */
-  static rows(sales, consignorId, rowHeaderFn, resultsDiv, errorsDiv, errorColor, errorMessageFn) {
-    // clear previous content (errorsDiv is cleared once per report, by the caller)
-    resultsDiv.innerHTML = '';
-
-    // render sales
-    if(sales.has(consignorId)) {
-      const table = document.createElement("table");
-      table.classList.add("results-table");
-      rowHeaderFn(table);
-      sales.get(consignorId).forEach((sale) => {
-        sale.renderRow(table)
-      });
-      resultsDiv.appendChild(table);
-    } else {
-      Render.error(errorsDiv, errorColor, errorMessageFn(consignorId));
+  addCard(sale) {
+    this.cardSales += sale.net;
+    this.cut += sale.owed;
+    const details = [];
+    if(Number(sale.quantity) > 1) {
+      details.push(`qty ${sale.quantity}`);
     }
+    if(sale.discount !== 0) {
+      details.push(`${formatMoney(Math.abs(sale.discount))} off`);
+    }
+    this.activity.push({
+      kind: "card", sortKey: sale.sortKey, amount: sale.net, cut: sale.owed, text: sale.note, details
+    });
   }
 
+  addCash(sale) {
+    this.cashSales += sale.price;
+    this.cut += sale.owed;
+    const text = [sale.item, sale.note ? `(${sale.note})` : ""].filter(Boolean).join(" ");
+    this.activity.push({
+      kind: "cash", sortKey: dateToSerial(sale.date), amount: sale.price, cut: sale.owed, text, details: []
+    });
+  }
+
+  addPayout(payout) {
+    this.paid += payout.amount;
+    this.activity.push({
+      kind: "payout", sortKey: dateToSerial(payout.date), amount: payout.amount, text: String(payout.note ?? ""), details: []
+    });
+  }
 }
 
-class Summary {
-  constructor(consignorId, cardSalesMap, cashSalesMap, payoutsMap) {
-    this.totalPayout = 0;
-    this.cardSalesNet = 0;
-    this.cashSalesNet = 0;
-    this.payoutsNet = 0;
-
-    if(cardSalesMap.has(consignorId)) {
-      for(const sale of cardSalesMap.get(consignorId)) {
-        this.cardSalesNet += sale.net || 0;
-        this.totalPayout += sale.owed || 0;
-      }
+/**
+ * Add everything up, once, for every consignor.
+ * Ids with activity that aren't on the consignors tab still get an account, so no money goes missing.
+ */
+function buildAccounts(consignors, payouts, cardSales, cashSales) {
+  const accounts = new Map();
+  const add = (id, name, email) => {
+    if(!accounts.has(id)) {
+      accounts.set(id, new Account(id, name, email));
     }
+    return accounts.get(id);
+  };
+  add(SHOP_ID, "Shop");
+  add(UNASSIGNED_ID, "No consignor number");
+  consignors.forEach(({ id, name, email }) => add(id, String(name || "(no name)"), email));
 
-    if(cashSalesMap.has(consignorId)) {
-      for(const sale of cashSalesMap.get(consignorId)) {
-        this.cashSalesNet += sale.price || 0;
-        this.totalPayout += sale.owed || 0;
-      }
-    }
+  const accountFor = (id) =>
+    ["", "undefined", "null"].includes(id) ? accounts.get(UNASSIGNED_ID) : add(id, "Not on the consignors tab");
+  cardSales.forEach((sale) => accountFor(sale.consignor).addCard(sale));
+  cashSales.forEach((sale) => accountFor(sale.consignor).addCash(sale));
+  payouts.forEach((payout) => accountFor(payout.consignor).addPayout(payout));
 
-    if(payoutsMap.has(consignorId)) {
-      for(const out of payoutsMap.get(consignorId)) {
-        this.payoutsNet += out.amount || 0;
-      }
-    }
-    this.totalSales = this.cardSalesNet + this.cashSalesNet;
-
-    // store-wide totals, logged to the console
-    let storeSales = 0;
-    let consignorsOwed = 0;
-    let storePayouts = 0;
-    for(const sales of cardSalesMap.values()) {
-      for(const sale of sales) {
-        storeSales += sale.net || 0;
-        consignorsOwed += sale.owed || 0;
-      }
-    }
-    for(const sales of cashSalesMap.values()) {
-      for(const sale of sales) {
-        storeSales += sale.price || 0;
-        consignorsOwed += sale.owed || 0;
-      }
-    }
-    for(const outs of payoutsMap.values()) {
-      for(const out of outs) {
-        storePayouts += out.amount || 0;
-      }
-    }
-
-    console.log(`TOTALS\n\ttotal sales = ${storeSales}\n\tConsignors Owed = ${consignorsOwed}\n\tpayouts = ${storePayouts}\n\tShop Takehome = ${storeSales-consignorsOwed}`);
-  }
-
-  static format(amount) {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD'
-    }).format(amount);
-  }
-
-  calculatePayout() {
-    return (this.totalPayout - this.payoutsNet);
-  }
-
-  render(div) {
-    // clear div
-    div.innerHTML = '';
-
-    const ul = document.createElement("ul");
-    const cardSalesLi = document.createElement("li");
-    cardSalesLi.textContent = `card sales: ${Summary.format(this.cardSalesNet)}`;
-    ul.appendChild(cardSalesLi);
-
-    const cashSalesLi = document.createElement("li");
-    cashSalesLi.textContent = `ca$h sales: ${Summary.format(this.cashSalesNet)}`;
-    ul.appendChild(cashSalesLi);
-
-    const totalSalesLi = document.createElement("li");
-    totalSalesLi.innerHTML = `<strong>total sales</strong>: ${Summary.format(this.totalSales)}`;
-    ul.appendChild(totalSalesLi);
-
-    const totalOwedLi = document.createElement("li");
-    totalOwedLi.textContent = `consignor's cut: ${Summary.format(this.totalPayout)}`;
-    ul.appendChild(totalOwedLi);
-
-    const totalPayoutsLi = document.createElement("li");
-    totalPayoutsLi.textContent = `payouts to date: ${Summary.format(this.payoutsNet)}`;
-    ul.appendChild(totalPayoutsLi);
-
-    const totalPaymentLi = document.createElement("li");
-    totalPaymentLi.innerHTML = `<strong>amount owed</strong> (consignor's cut - payouts to date): ${Summary.format(this.calculatePayout())}`;
-    ul.appendChild(totalPaymentLi);
-
-    div.appendChild(ul);
-  }
-
+  // newest first
+  accounts.forEach((account) => account.activity.sort((a, b) => b.sortKey - a.sortKey));
+  return accounts;
 }
 
-document.addEventListener('DOMContentLoaded', function() {
+const isConsignor = (account) => account.id !== SHOP_ID && account.id !== UNASSIGNED_ID;
 
-  var consignorId = "000";
-  /** setup buttons **/
-
-  const spreadsheetId = "14O0EDOq9luZvaxUd69uyFBWFe0tQt5xxQEas2E_i0pc";
-  const accessToken = utils.getAccessToken();
-  if(accessToken === null || accessToken === undefined) {
-    utils.createOAuthButton(utils.clientId, "initiate-oauth", "admin");
-    return;
-  }
-
-  const errorsDiv = document.getElementById("errors");
-  const reportError = (error) => {
-    console.error(error);
-    Render.error(errorsDiv, "red", `ERROR: ${error.message} — your login may have expired, re-authenticate and try again.`);
-    if(document.getElementById("initiate-oauth").childNodes.length === 0) {
-      utils.createOAuthButton(utils.clientId, "initiate-oauth", "admin");
+/** Store-wide totals. Only real consignors get a cut. */
+function storeTotals(accounts) {
+  const totals = { sold: 0, cut: 0, paid: 0, owed: 0 };
+  accounts.forEach((account) => {
+    totals.sold += account.sold;
+    if(isConsignor(account)) {
+      totals.cut += account.cut;
+      totals.paid += account.paid;
+      // someone who was overpaid doesn't reduce what the others are owed
+      totals.owed += Math.max(0, account.owed);
     }
+  });
+  return totals;
+}
+
+const SORTS = {
+  owed: (a, b) => b.owed - a.owed || a.id.localeCompare(b.id),
+  name: (a, b) => a.name.localeCompare(b.name),
+  number: (a, b) => a.id.localeCompare(b.id)
+};
+
+/** Consignors whose number or name contains the search text. */
+function findConsignors(accounts, search, sort) {
+  const query = search.trim().toLowerCase();
+  return Array.from(accounts.values())
+    .filter(isConsignor)
+    .filter((account) => `${account.id} ${account.name}`.toLowerCase().includes(query))
+    .sort(SORTS[sort]);
+}
+
+/** ---- fetching ---- **/
+
+const SPREADSHEET_ID = "14O0EDOq9luZvaxUd69uyFBWFe0tQt5xxQEas2E_i0pc";
+
+/** Everything in one request, as plain rows without headers or blank lines. */
+function fetchRows(accessToken) {
+  const ranges = ["consignors!A:C", "'consignor-payouts'!A:D", "tracker!A:E"]
+    .concat(SALES_COLUMNS.map((column) => `sales!${column}:${column}`));
+  return utils.handleSpreadsheet(SPREADSHEET_ID, ranges, utils.clientId, accessToken).then((json) => {
+    const [consignors, payouts, cash, ...sales] = json.valueRanges;
+    const clean = (rows) => (rows || []).slice(1)
+      .filter((row) => row.some((cell) => String(cell ?? "").trim() !== ""));
+    return {
+      consignors: clean(consignors.values),
+      payouts: clean(payouts.values),
+      cardSales: clean(zipColumns(sales)),
+      cashSales: clean(cash.values)
+    };
+  });
+}
+
+function accountsFromRows(rows) {
+  return buildAccounts(
+    rows.consignors.map((row) => new Consignor(...row)),
+    rows.payouts.map((row) => new Payout(...row)),
+    rows.cardSales.map((row) => new CardSale(...row)),
+    rows.cashSales.map((row) => new CashSale(...row))
+  );
+}
+
+/**
+ * Loaded sales, remembered in this browser tab so that reloading the page (or a phone
+ * dropping it from memory) doesn't mean waiting for the spreadsheet again.
+ */
+const cache = {
+  MAX_AGE_MS: 10 * 60 * 1000,
+  load() {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("admin-sales"));
+      return saved !== null && Date.now() - saved.time < cache.MAX_AGE_MS ? saved : null;
+    } catch(e) {
+      return null;
+    }
+  },
+  save(saved) {
+    try {
+      sessionStorage.setItem("admin-sales", JSON.stringify(saved));
+    } catch(e) {
+      // too big for this browser: drop any older copy and just load every time
+      cache.clear();
+    }
+  },
+  clear() {
+    sessionStorage.removeItem("admin-sales");
+  }
+};
+
+/**
+ * The Google sign-in lasts an hour. Keep it for this browser tab, and take it out of the
+ * address bar so it isn't bookmarked or shared, and so the address can say who is open.
+ */
+const session = {
+  load() {
+    const params = new URLSearchParams(window.location.hash.substring(1));
+    if(params.has("access_token")) {
+      const expires = Date.now() + Number(params.get("expires_in") || 3600) * 1000;
+      sessionStorage.setItem("admin-token", JSON.stringify({ token: params.get("access_token"), expires }));
+      const returnTo = sessionStorage.getItem("admin-return") || "";
+      history.replaceState(null, "", window.location.pathname + returnTo);
+    }
+    const saved = JSON.parse(sessionStorage.getItem("admin-token") || "null");
+    return saved !== null && saved.expires > Date.now() ? saved.token : null;
+  },
+  signIn() {
+    sessionStorage.setItem("admin-return", window.location.hash);
+    window.location.href = utils.oauthURI(utils.clientId, "admin");
+  },
+  clear() {
+    sessionStorage.removeItem("admin-token");
+  }
+};
+
+/** ---- page ---- **/
+
+const PAGE_SIZE = 100;
+const KINDS = { card: "Card", cash: "Cash", payout: "Payout" };
+
+function el(tag, className, ...children) {
+  const node = document.createElement(tag);
+  if(className) {
+    node.className = className;
+  }
+  node.append(...children);
+  return node;
+}
+
+function button(text, onClick) {
+  const node = el("button", "", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function owedText(account) {
+  return account.owed <= -0.005 ? `${formatMoney(-account.owed)} overpaid` : formatMoney(account.owed);
+}
+
+function accountRow(account, amount) {
+  const link = el("a", "row",
+    el("span", "row-main", el("span", "number", account.id), " ", account.name),
+    el("span", Math.abs(account.owed) < 0.005 ? "amount quiet" : "amount", amount));
+  link.href = `#${encodeURIComponent(account.id)}`;
+  return el("li", "", link);
+}
+
+/** Label / amount pairs. */
+function sums(rows) {
+  const list = el("dl", "sums");
+  rows.forEach(([label, amount, className]) =>
+    list.append(el("div", className || "", el("dt", "", label), el("dd", "", formatMoney(amount)))));
+  return list;
+}
+
+function activityRow(account, item) {
+  const main = el("div", "row-main",
+    el("div", "", item.text || (item.kind === "payout" ? "Payout" : "No description")),
+    el("div", "quiet", [formatDate(Math.floor(item.sortKey)), KINDS[item.kind], ...item.details].join(" · ")));
+  const amount = el("div", "amount", item.kind === "payout" ? `−${formatMoney(item.amount)}` : formatMoney(item.amount));
+  if(item.kind !== "payout" && isConsignor(account)) {
+    amount.append(el("div", "quiet", `cut ${formatMoney(item.cut)}`));
+  }
+  return el("li", `row ${item.kind}`, main, amount);
+}
+
+function renderActivity(account) {
+  const section = el("section", "");
+  const list = el("ul", "rows");
+  const filters = el("div", "filters");
+  const more = el("div", "more");
+  const show = (kind, count) => {
+    const items = account.activity.filter((item) => kind === "all" || item.kind === kind);
+    list.replaceChildren(...items.slice(0, count).map((item) => activityRow(account, item)));
+    more.replaceChildren();
+    if(items.length > count) {
+      more.append(button(`Show more (${items.length - count} left)`, () => show(kind, count + PAGE_SIZE)));
+    }
+    Array.from(filters.children).forEach((node) =>
+      node.setAttribute("aria-pressed", String(node.dataset.kind === kind)));
   };
 
-  // add consignors selections
-  const selectElem = document.getElementById("consignor-select");
-  selectElem.addEventListener("change", (event) => {
-    consignorId = event.target.value;
+  [["all", "All"], ["card", "Card"], ["cash", "Cash"], ["payout", "Payouts"]].forEach(([kind, label]) => {
+    const count = account.activity.filter((item) => kind === "all" || item.kind === kind).length;
+    const node = button(`${label} ${count}`, () => show(kind, PAGE_SIZE));
+    node.dataset.kind = kind;
+    node.disabled = count === 0;
+    filters.append(node);
   });
 
-  const consignorsPromise =
-    utils.handleSpreadsheet(spreadsheetId, "consignors", utils.clientId, accessToken)
-      .then((json) => {
-        const consignors = json.valueRanges[0].values.slice(1).map((v) => new Consignor(...v));
-        consignors.sort((a, b) => a.id.localeCompare(b.id));
-        consignors.forEach((consignor) => {
-          const option = document.createElement("option");
-          option.value = consignor.id;
-          option.textContent = `${consignor.id}: ${consignor.name}`;
-          selectElem.appendChild(option);
-        });
-        // keep the tracked id in sync with whatever the select now shows
-        consignorId = selectElem.value;
-        return consignors;
-      });
+  section.append(el("h3", "", "History"));
+  if(account.activity.length === 0) {
+    section.append(el("p", "quiet", "Nothing yet."));
+  } else {
+    section.append(filters, list, more);
+    show("all", PAGE_SIZE);
+  }
+  return section;
+}
 
-  const consignorPayoutsPromise =
-    utils.handleSpreadsheet(spreadsheetId, "consignor-payouts", utils.clientId, accessToken)
-      .then((json) => {
-        const outs = json.valueRanges[0].values.slice(1).map((e) => new Payout(...e));
-        return groupByConsignor(outs);
-      });
+function renderAccount(account) {
+  const back = el("a", "back", "← All consignors");
+  back.href = "#";
+  const page = el("div", "", back, el("h2", "", isConsignor(account) ? `${account.id} ${account.name}` : account.name));
 
-  const salesPromise =
-    // the Square export is ~33 columns wide; only fetch the ones CardSale reads:
-    // Date, Time, Qty, Gross Sales, Discounts, Net Sales, Notes
-    utils.handleSpreadsheet(spreadsheetId, SALES_COLUMNS.map((col) => `sales!${col}:${col}`), utils.clientId, accessToken)
-      .then((json) => {
-        const sales = zipColumns(json.valueRanges).slice(1).map((e) => new CardSale(...e));
-        const salesMap = groupByConsignor(sales);
-        for(const grouped of salesMap.values()) {
-          grouped.sort((a,b) => a.sortKey - b.sortKey);
+  if(account.email) {
+    const email = el("a", "", account.email);
+    email.href = `mailto:${account.email}`;
+    page.append(el("p", "email", email));
+  }
+
+  if(isConsignor(account)) {
+    page.append(
+      el("div", "total", el("div", "", account.owed <= -0.005 ? "Balance" : "You owe"), el("strong", "", owedText(account))),
+      sums([
+        ["Card sales", account.cardSales],
+        ["Cash sales", account.cashSales],
+        ["Total sold", account.sold, "sum"],
+        ["Their cut", account.cut],
+        ["Paid so far", -account.paid],
+        ["Owed", account.owed, "sum"]
+      ]));
+  } else {
+    if(account.id === UNASSIGNED_ID) {
+      page.append(el("p", "", "Nobody gets credit for these. If one belongs to a consignor, fix it in the spreadsheet: " +
+        "card sales need the 3-digit number at the start of the note, like “086 bowie lp”, and cash sales need the consignor column filled in."));
+    }
+    page.append(
+      el("div", "total", el("div", "", "Total sold"), el("strong", "", formatMoney(account.sold))),
+      sums([["Card sales", account.cardSales], ["Cash sales", account.cashSales]]));
+  }
+  page.append(renderActivity(account));
+  return page;
+}
+
+function renderHome(accounts, loadedAt, onRefresh) {
+  const totals = storeTotals(accounts);
+  const search = el("input", "");
+  search.type = "search";
+  search.placeholder = "Name or number";
+  search.setAttribute("aria-label", "Search consignors by name or number");
+  search.autocomplete = "off";
+
+  const sort = el("select", "");
+  sort.setAttribute("aria-label", "Sort by");
+  [["owed", "Most owed"], ["name", "Name"], ["number", "Number"]].forEach(([value, label]) => {
+    const option = el("option", "", label);
+    option.value = value;
+    sort.append(option);
+  });
+
+  const list = el("ul", "rows");
+  let found = [];
+  const update = () => {
+    found = findConsignors(accounts, search.value, sort.value);
+    list.replaceChildren(...found.map((account) => accountRow(account, owedText(account))));
+    if(found.length === 0) {
+      list.append(el("li", "quiet empty", "No consignors match."));
+    }
+  };
+  search.addEventListener("input", update);
+  sort.addEventListener("change", update);
+  // Enter opens the top match
+  search.addEventListener("keydown", (event) => {
+    if(event.key === "Enter" && found.length > 0) {
+      window.location.hash = encodeURIComponent(found[0].id);
+    }
+  });
+  update();
+
+  const others = el("ul", "rows");
+  [SHOP_ID, UNASSIGNED_ID].map((id) => accounts.get(id))
+    .filter((account) => account.activity.length > 0)
+    .forEach((account) => others.append(accountRow(account, `${formatMoney(account.sold)} sold`)));
+
+  return el("div", "",
+    el("h2", "", "Consignors"),
+    el("div", "total", el("div", "", "You owe, in total"), el("strong", "", formatMoney(totals.owed))),
+    el("div", "updated",
+      el("span", "quiet", `As of ${new Date(loadedAt).toLocaleTimeString("en-US", { timeStyle: "short" })}`),
+      button("Refresh", onRefresh)),
+    el("div", "find", search, sort),
+    list,
+    el("h3", "", "Not owed to anyone"),
+    others,
+    el("details", "", el("summary", "", "Store totals"), sums([
+      ["All sales", totals.sold],
+      ["Consignors' cut", totals.cut],
+      ["Shop keeps", totals.sold - totals.cut, "sum"],
+      ["Paid to consignors so far", totals.paid]
+    ])));
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const app = document.getElementById("admin");
+  let accounts = null;
+  let loadedAt = 0;
+  let home = null; // kept around, so going back keeps the search and scroll position
+  let homeScroll = 0;
+
+  const showSignIn = (message) => {
+    accounts = null;
+    cache.clear();
+    app.replaceChildren(el("h2", "", "Consignors"), el("p", "", message),
+      button("Sign in with Google", session.signIn));
+  };
+
+  const showPage = () => {
+    if(accounts === null) {
+      return;
+    }
+    if(home !== null && home.isConnected) {
+      homeScroll = window.scrollY;
+    }
+    let id = "";
+    try { id = decodeURIComponent(window.location.hash.substring(1)); } catch(e) {}
+    const account = accounts.get(id);
+    if(account !== undefined) {
+      app.replaceChildren(renderAccount(account));
+      window.scrollTo(0, 0);
+    } else {
+      home = home || renderHome(accounts, loadedAt, () => load(session.load()));
+      app.replaceChildren(home);
+      window.scrollTo(0, homeScroll);
+    }
+  };
+  window.addEventListener("hashchange", showPage);
+
+  const showRows = ({ time, rows }) => {
+    accounts = accountsFromRows(rows);
+    loadedAt = time;
+    home = null;
+    showPage();
+  };
+
+  // always asks the spreadsheet
+  const load = (token) => {
+    if(token === null) {
+      showSignIn("Your sign-in expired. Sign in again to carry on.");
+      return;
+    }
+    app.replaceChildren(el("p", "quiet", "Loading sales…"));
+    fetchRows(token)
+      .then((rows) => {
+        const loaded = { time: Date.now(), rows };
+        cache.save(loaded);
+        showRows(loaded);
+      })
+      .catch((error) => {
+        console.error(error);
+        if(error.status === 401) {
+          session.clear();
+          showSignIn("Your sign-in expired. Sign in again to carry on.");
+        } else if(error.status === 403) {
+          session.clear();
+          showSignIn("That Google account can't open the sales spreadsheet. Try a different one.");
+        } else {
+          app.replaceChildren(el("p", "", `Couldn't load the sales: ${error.message}`),
+            button("Try again", () => load(token)));
         }
-        return salesMap;
       });
+  };
 
-  const cashSalesPromise =
-    utils.handleSpreadsheet(spreadsheetId, "tracker", utils.clientId, accessToken)
-      .then((json) => {
-        const sales = json.valueRanges[0].values.slice(1).map((e) => {
-          return new CashSale(...e);
-        });
-        const salesMap = groupByConsignor(sales);
-        // sort the payments
-        for(const grouped of salesMap.values()) {
-          grouped.sort((a,b) => a.date - b.date);
-        }
-        return salesMap;
-      });
-
-  Promise.all([consignorsPromise, consignorPayoutsPromise, salesPromise, cashSalesPromise])
-    .then((results) => {
-      const consignorPayouts = results[1];
-      const cardSales = results[2];
-      const cashSales = results[3];
-
-      const button = document.getElementById("consignor-sales-button");
-      button.addEventListener("click", (e) => {
-
-        // clear errors from the previous report
-        errorsDiv.innerHTML = '';
-
-        // render summary
-        const summary = new Summary(consignorId, cardSales, cashSales, consignorPayouts);
-        summary.render(document.getElementById("summary-results"));
-
-        // render sales
-        Render.rows(
-          cardSales,
-          consignorId,
-          CardSale.renderRowHeader,
-          document.getElementById("card-sales-results"),
-          errorsDiv,
-          "red",
-          (id) => `ERROR: no card sales for ${id}`
-        );
-
-        // render cash sales
-        Render.rows(
-          cashSales,
-          consignorId,
-          CashSale.renderRowHeader,
-          document.getElementById("cash-sales-results"),
-          errorsDiv,
-          "purple",
-          (id) => `WARNING: no cash sales for ${id}`
-        );
-
-        // render payouts
-        Render.rows(
-          consignorPayouts,
-          consignorId,
-          Payout.renderRowHeader,
-          document.getElementById("payouts-results"),
-          errorsDiv,
-          "purple",
-          (id) => `WARNING: no previous payouts for ${id}`
-        );
-      });
-    })
-    .catch(reportError);
-
+  const token = session.load();
+  if(token === null) {
+    showSignIn("Sign in with the Google account that can open the sales spreadsheet.");
+  } else {
+    const saved = cache.load();
+    if(saved !== null) {
+      showRows(saved);
+    } else {
+      load(token);
+    }
+  }
 });

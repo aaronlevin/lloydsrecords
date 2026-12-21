@@ -15,8 +15,8 @@ const ctx = {
   Intl, console, Number, Math, Date, Map, String, RegExp, JSON, parseFloat, Error, Promise,
 };
 vm.createContext(ctx);
-vm.runInContext(src + '\n;__exports = { parseMoney, normalizeId, timeToFraction, ConsignorRate, CardSale, CashSale, Payout, groupByConsignor, zipColumns, SALES_COLUMNS };', ctx);
-const { parseMoney, normalizeId, timeToFraction, ConsignorRate, CardSale, CashSale, Payout, groupByConsignor, zipColumns, SALES_COLUMNS } = ctx.__exports;
+vm.runInContext(src + '\n;__exports = { parseMoney, normalizeId, timeToFraction, ConsignorRate, CardSale, CashSale, Payout, Consignor, zipColumns, SALES_COLUMNS, dateToSerial, formatDate, formatMoney, buildAccounts, storeTotals, findConsignors };', ctx);
+const { parseMoney, normalizeId, timeToFraction, ConsignorRate, CardSale, CashSale, Payout, Consignor, zipColumns, SALES_COLUMNS, dateToSerial, formatDate, formatMoney, buildAccounts, storeTotals, findConsignors } = ctx.__exports;
 
 let failures = 0;
 function eq(label, actual, expected) {
@@ -98,9 +98,32 @@ eq('payout amount parsed', payout.amount, 55);
 eq('payout consignor', payout.consignor, "086");
 eq('payout missing note ok', payout.note, undefined);
 
-// grouping
-const map = groupByConsignor([cash, cashNum, new CashSale(45678, 10, "001", "x", null)]);
-eq('group sizes', map.get("001").length, 2);
+// dates: real dates and text dates agree, and don't shift with the computer's time zone
+eq('dateToSerial(number)', dateToSerial(45674), 45674);
+eq('dateToSerial(text)', dateToSerial("2025-01-17"), 45674);
+eq('dateToSerial(blank)', dateToSerial(undefined), 0);
+eq('formatDate', formatDate(45674), "Jan 17, 2025");
+eq('formatMoney hides rounding dust', formatMoney(-0.001), "$0.00");
+
+// accounts: totals per consignor, with the shop and unassigned sales kept apart
+const accounts = buildAccounts(
+  [new Consignor("000", "Shop"), new Consignor(1, "Pete", "p@example.com"), new Consignor("002", "Ann")],
+  [new Payout(45690, "001", 50, "venmo"), new Payout(45690, "002", 10)],
+  [mk("001 lp"), mk("no number"), mk("777 mystery")],
+  [cashNum, cash, new CashSale(45700, 100, "000", "stock"), new CashSale(45700, 30, undefined, "blank id")]);
+const pete = accounts.get("001");
+eq('pete sold = card + cash', pete.sold, 20.7 + 15);
+eq('pete owed = cut - paid', pete.owed, 20.7 * 0.7 + 7.5 - 50);
+eq('pete history newest first', pete.activity.map((a) => a.kind).join(), "payout,card,cash");
+eq('unlisted id keeps its money', accounts.get("777").sold, 20.7);
+eq('blank and unnumbered sales are unassigned', accounts.get("???").sold, 20.7 + 30);
+const totals = storeTotals(accounts);
+eq('store sold counts everything', totals.sold, 20.7 * 3 + 15 + 140 + 100 + 30);
+eq('store cut is consignors only', totals.cut, 2 * 20.7 * 0.7 + 7.5 + 98);
+eq('store owed ignores overpaid people', totals.owed, 98 + 20.7 * 0.7);
+eq('search by name', findConsignors(accounts, " PET", "owed").map((a) => a.id).join(), "001");
+eq('search by number', findConsignors(accounts, "42", "owed").map((a) => a.id).join(), "420");
+eq('list excludes shop and unassigned', findConsignors(accounts, "", "number").map((a) => a.id).join(), "001,002,420,777");
 
 // zipColumns: single-column ranges -> rows, tolerating the API's omitted trailing cells/rows
 const zipped = zipColumns([{ values: [["a1"], ["a2"], ["a3"]] }, { values: [["b1"], [], ["b3"]] }, { values: [["c1"]] }, {}]);

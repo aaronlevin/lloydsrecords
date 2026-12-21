@@ -1,72 +1,153 @@
-/* results tables: fill the column, scroll sideways if too narrow */
-.results-table {
-  width: 100%;
-  border-collapse: collapse;
+/* Consignor admin. Black on white like the rest of the site; dark mode is the theme's invert. */
+#admin h2 {
+  margin: 1rem 0;
+}
+#admin h3 {
+  margin: 2.5rem 0 0.5rem;
+}
+#admin .quiet {
+  color: #666;
+}
+#admin a {
+  color: inherit;
 }
 
-.results-table td {
-  padding: 0.25rem 0.5rem 0.25rem 0;
-  text-align: left;
-  vertical-align: top;
+/* the one number that matters */
+.total {
+  margin: 1.5rem 0;
+}
+.total strong {
+  display: block;
+  font-size: 2.5rem;
+  line-height: 1.2;
 }
 
-/* header row */
-.results-table tr:first-child td {
-  font-weight: bold;
-  border-bottom: 1px solid #ccc;
-}
-
-/* dates (first column) and notes (last column) stay on one line;
-   wide notes make the table scroll sideways in its panel */
-.results-table td:first-child,
-.results-table td:last-child {
-  white-space: nowrap;
-}
-
-/* on small screens the table scrolls inside its panel instead of squishing */
-#card-sales-results,
-#cash-sales-results,
-#payouts-results {
-  overflow-x: auto;
-}
-
-/* tabs: labels in a row, the active panel below at its natural height */
-.tabs {
+.updated {
   display: flex;
-  flex-wrap: wrap;
-  margin: 2rem 0;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.tab {
-  display: contents;
+/* controls: 16px text stops iPhones zooming in, 44px is a comfortable tap */
+#admin button,
+#admin input,
+#admin select {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid black;
+  border-radius: 0;
+  background: white;
+  color: black;
+  font: inherit;
 }
-
-.tab label {
-  background: #eee;
-  padding: 10px;
-  border: 1px solid #ccc;
-  margin-left: -1px;
+#admin button {
   cursor: pointer;
 }
-
-.tab [type=radio] {
-  display: none;
+#admin button[aria-pressed="true"] {
+  background: black;
+  color: white;
+}
+#admin button:disabled {
+  border-color: #ccc;
+  color: #767676;
+  cursor: default;
+}
+#admin :focus-visible {
+  outline: 3px solid #888;
+  outline-offset: 2px;
 }
 
-.content {
-  /* panels come after all the labels and span the full width */
-  order: 99;
-  width: 100%;
-  padding: 20px 0;
-  background: white;
-  display: none;
+.find,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.find input {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
-[type=radio]:checked ~ label {
-  background: white;
-  border-bottom: 1px solid white;
+/* lists of people and of sales */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid black;
+}
+.rows li {
+  margin: 0;
+  border-bottom: 1px solid #ccc;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0;
+}
+a.row {
+  text-decoration: none;
+}
+a.row:hover .row-main {
+  text-decoration: underline;
+}
+.row-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row .number {
+  color: #666;
+}
+.amount {
+  flex: none;
+  text-align: right;
+}
+.row div.quiet {
+  font-size: 0.85rem;
+}
+.rows .empty {
+  padding: 0.7rem 0;
+}
+.more {
+  margin: 1rem 0;
 }
 
-[type=radio]:checked ~ label ~ .content {
-  display: block;
+/* label ... amount */
+.sums {
+  margin: 1rem 0;
+}
+.sums div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+.sums dd {
+  margin: 0;
+}
+.sums .sum {
+  margin-bottom: 0.75rem;
+  border-top: 1px solid black;
+  font-weight: bold;
+}
+
+#admin details {
+  margin-top: 2.5rem;
+}
+#admin summary {
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
+.back {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+
+@media (max-width: 600px) {
+  .w {
+    padding: 1.5rem 1rem;
+  }
 }

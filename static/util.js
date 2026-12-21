@@ -38,7 +38,9 @@ function importUtils() {
         window.fetch(request)
         .then((response) => {
           if(!response.ok) {
-            throw new Error(`Sheets API request failed (HTTP ${response.status})`);
+            const error = new Error(`Sheets API request failed (HTTP ${response.status})`);
+            error.status = response.status;
+            throw error;
           }
           return response.json();
         });
