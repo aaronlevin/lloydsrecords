@@ -20,5 +20,5 @@ theme = "no-style-please"
 header_nav = [
     { name = "~home", url = "/" },
     { name = "#bllog", url = "/bllog" },
-    { name = "$shop", url = "/shop" },
+    { name = "$shop", url = "https://lloydsrecords.square.site/s/shop" },
 ]
