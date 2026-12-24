@@ -1,0 +1,119 @@
+/* Label page. The layout of a label is in labels.js; shared styles are in admin.css. */
+@page {
+  size: letter portrait;
+  margin: 0;
+}
+
+.tool button.print {
+  width: 100%;
+  min-height: 60px;
+  background: black;
+  color: white;
+  font-size: 1.25rem;
+  font-weight: bold;
+}
+.tool .hint {
+  margin: 0.5rem 0 1.5rem;
+  text-align: center;
+}
+.busy {
+  cursor: progress;
+}
+.source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.tool #help {
+  margin: 1rem 0;
+}
+.tool ol {
+  padding-left: 1.5rem;
+}
+.tool ol p {
+  margin: 0.5rem 0;
+}
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.fields input {
+  width: 6.5em;
+}
+
+/* a Letter page at any width; labels are placed in percentages by labels-page.js */
+.sheet {
+  position: relative;
+  aspect-ratio: 8.5 / 11;
+  overflow: hidden;
+  background: white;
+}
+.sheet canvas {
+  position: absolute;
+}
+.caption {
+  margin: 1.5rem 0 0.25rem;
+}
+#print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  visibility: hidden;
+}
+
+@media screen {
+  .sheet {
+    outline: 1px solid black;
+  }
+  .sheet canvas {
+    outline: 1px dashed #bbb;
+    outline-offset: -1px;
+  }
+}
+@media screen and (prefers-color-scheme: dark) {
+  /* undo the theme's invert: paper is white */
+  .sheet {
+    filter: invert(1);
+  }
+}
+
+@media print {
+  body[theme="auto"] {
+    filter: none;
+  }
+  .w {
+    max-width: none;
+    padding: 0;
+  }
+  header, footer, #main, #help, .caption, #print-frame, .tool h2 {
+    display: none;
+  }
+  .sheet {
+    width: 8.5in;
+    height: 11in;
+    aspect-ratio: auto;
+    break-inside: avoid;
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+  .sheet.test canvas {
+    outline: 0.5pt solid black;
+    outline-offset: -0.25pt;
+  }
+}
+
+/* no keyboard, no keyboard shortcut */
+@media (hover: none) {
+  .tool .hint {
+    visibility: hidden;
+    height: 0;
+  }
+}

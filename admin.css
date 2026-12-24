@@ -1,0 +1,153 @@
+/* Shared by the consignor and label pages. Black on white like the rest of the site; dark mode is the theme's invert. */
+.tool h2 {
+  margin: 1rem 0;
+}
+.tool h3 {
+  margin: 2.5rem 0 0.5rem;
+}
+.tool .quiet {
+  color: #666;
+}
+.tool a {
+  color: inherit;
+}
+
+/* the one number that matters */
+.total {
+  margin: 1.5rem 0;
+}
+.total strong {
+  display: block;
+  font-size: 2.5rem;
+  line-height: 1.2;
+}
+
+.updated {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* controls: 16px text stops iPhones zooming in, 44px is a comfortable tap */
+.tool button,
+.tool input,
+.tool select {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid black;
+  border-radius: 0;
+  background: white;
+  color: black;
+  font: inherit;
+}
+.tool button {
+  cursor: pointer;
+}
+.tool button[aria-pressed="true"] {
+  background: black;
+  color: white;
+}
+.tool button:disabled {
+  border-color: #ccc;
+  color: #767676;
+  cursor: default;
+}
+.tool :focus-visible {
+  outline: 3px solid #888;
+  outline-offset: 2px;
+}
+
+.find,
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.find input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+/* lists of people and of sales */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid black;
+}
+.rows li {
+  margin: 0;
+  border-bottom: 1px solid #ccc;
+}
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0;
+}
+a.row {
+  text-decoration: none;
+}
+a.row:hover .row-main {
+  text-decoration: underline;
+}
+.row-main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row .number {
+  color: #666;
+}
+.amount {
+  flex: none;
+  text-align: right;
+}
+.row div.quiet {
+  font-size: 0.85rem;
+}
+.rows .empty {
+  padding: 0.7rem 0;
+}
+.more {
+  margin: 1rem 0;
+}
+
+/* label ... amount */
+.sums {
+  margin: 1rem 0;
+}
+.sums div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+}
+.sums dd {
+  margin: 0;
+}
+.sums .sum {
+  margin-bottom: 0.75rem;
+  border-top: 1px solid black;
+  font-weight: bold;
+}
+
+.tool details {
+  margin-top: 2.5rem;
+}
+.tool summary {
+  padding: 0.6rem 0;
+  cursor: pointer;
+}
+.back {
+  display: inline-block;
+  padding: 0.6rem 0;
+}
+
+@media (max-width: 600px) {
+  .w {
+    padding: 1.5rem 1rem;
+  }
+}

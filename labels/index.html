@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta content="IE=edge" http-equiv="X-UA-Compatible"/>
+        <meta content="text/html; charset=UTF-8" http-equiv="content-type"/>
+        <meta content="width=device-width, initial-scale=1" name="viewport"/>
+
+        
+        
+        
+
+        
+
+        
+
+        
+
+        
+        
+        
+
+        <title>Labels</title>
+        
+        <meta name="title" content="Labels">
+        
+        
+        <meta name="generator" content="Zola v0.16.1">
+
+        <meta property="og:type" content="website">
+        <meta property="og:url" content="https://lloydsrecords.com/labels/">
+        <meta property="og:site_name" content="">
+        <meta property="og:title" content="Labels">
+        
+        
+
+        
+        
+        <meta property="twitter:card" content="summary_large_image">
+        <meta property="twitter:url" content="https://lloydsrecords.com/labels/">
+        <meta property="twitter:title" content="Labels">
+        
+        
+        
+        
+        <link rel="canonical" href="https://lloydsrecords.com/labels/">
+        
+        <script type="application/ld+json">
+            {
+                
+                "url":"https://lloydsrecords.com/labels/",
+                "@type":"WebSite",
+                "headline":"Labels",
+                "name":"Labels",
+                
+                "@context":"https://schema.org"
+            }
+        </script>
+        
+        
+        
+
+<link rel="shortcut icon" href="/favicon.svg" type="image/svg">
+<link rel="stylesheet" href="https://lloydsrecords.com/style.css">
+<link rel="preconnect" href="https://sheets.googleapis.com" crossorigin>
+<link rel="stylesheet" href="https://lloydsrecords.com/admin.css?h=63e505e2147869372fff">
+<link rel="stylesheet" href="https://lloydsrecords.com/labels.css?h=b8e7024ce324ffde175f">
+<script defer src="https://lloydsrecords.com/util.js?h=afc94feee5052023f2da"></script>
+<script defer src="https://lloydsrecords.com/labels.js?h=2af0a01eedc31433494e"></script>
+<script defer src="https://lloydsrecords.com/labels-page.js?h=3e3af05f951bbb580401"></script>
+
+    </head>
+    <body theme="auto">
+        <div class="w">
+            <header>
+                
+                <nav>
+                    
+                    <a href="/" >~home</a>
+                    
+                    <a href="/bllog" >#bllog</a>
+                    
+                    <a href="https://lloydsrecords.square.site/s/shop" >$shop</a>
+                    
+                </nav>
+                
+                
+<center><h1>Lloyd's Records</h1></center>
+
+            </header>
+            <main class="page-content" aria-label="Content">
+                
+<div class="tool">
+  <h2>Labels</h2>
+  <div id="main"></div>
+
+  <details id="help">
+    <summary>Labels not lining up?</summary>
+    <p>First check the print dialog: <b>Letter</b> paper, <b>100%</b> or <b>Actual size</b>, <b>one-sided</b>.
+      Still off? Fix it for this computer's printer:</p>
+    <ol>
+      <li>
+        <p>Print the test sheet on plain paper.</p>
+        <button type="button" id="test">Show test sheet</button>
+      </li>
+      <li>
+        <p>Measure all the boxes together, outside edge to outside edge. They should be 8.125 in (8&#8539;)
+          across and 10 in down. If yours are different, type what you measured:</p>
+        <div class="fields">
+          <label>Across <input type="number" id="measured-x" step="0.01" placeholder="8.125"> in</label>
+          <label>Down <input type="number" id="measured-y" step="0.01" placeholder="10"> in</label>
+          <button type="button" id="fix-size">Fix size</button>
+        </div>
+      </li>
+      <li>
+        <p>Print it again and hold it against a label sheet, up to a light. If all the boxes are shifted, move them:</p>
+        <div class="fields">
+          <label>Right <input type="number" id="offset-x" step="0.01" min="-0.18" max="0.18"> in</label>
+          <label>Down <input type="number" id="offset-y" step="0.01" min="-0.25" max="0.25"> in</label>
+        </div>
+        <p class="quiet">Use a minus sign to go left or up.</p>
+      </li>
+    </ol>
+    <p id="correction" role="status"></p>
+    <div class="fields">
+      <button type="button" id="reset">Undo all corrections</button>
+      <button type="button" id="open-pdf">Open as a PDF</button>
+    </div>
+  </details>
+
+  <div id="sheets"></div>
+</div>
+
+            </main>
+            <footer>
+                
+                
+            </footer>
+        </div>
+    </body>
+</html>
+        
